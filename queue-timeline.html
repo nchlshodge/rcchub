@@ -106,6 +106,8 @@
   textarea.cardin { min-height: 54px; resize: vertical; font-size: 13.5px; }
   .actions { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
   .actions > div { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .upl { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-top:8px; }
+  .upl .hint { font-size:12px; color:var(--ink-3, #6b655b); }
   .open-link { font-size: 13px; font-weight: 600; text-decoration: none; }
   .editbox { background: var(--bg); border-radius: var(--radius-md); padding: 12px; display: flex; flex-direction: column; gap: 10px; }
   .editbox .row { display: flex; gap: 10px; flex-wrap: wrap; }
@@ -272,6 +274,8 @@
 <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-storage-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-functions-compat.js"></script>
 <script src="room-logic.js"></script>
 <script src="rcc-audit.js"></script>
 <script src="rcc-shell.js"></script>
@@ -411,6 +415,49 @@
   }
   const titleOf = r => r.eventTitle || r.projectTitle || 'Untitled request';
 
+  /* ---------- graphic upload -> Drive month folder ---------- */
+  const GFX_MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+  const GFX_MAX_BYTES = 25 * 1024 * 1024;
+  // Same rule as functions/graphic-drive-logic.js: the month of the event (else the graphic's due date).
+  function graphicFolderHint(r) {
+    for (const k of ['eventDate', 'graphicDueDate']) {
+      const m = String(r[k] || '').match(/^(\d{4})-(\d{2})/);
+      if (m && +m[2] >= 1 && +m[2] <= 12) return `${m[1]} Graphics › ${+m[2]}. ${GFX_MONTHS[+m[2] - 1]}`;
+    }
+    return '';
+  }
+  function uploadRowHtml(r) {
+    const hint = graphicFolderHint(r);
+    if (!hint) return `<div class="upl"><span class="hint">To upload a graphic, first add the event date (Details → Edit details) so it is filed under the right month.</span></div>`;
+    return `<div class="upl"><label class="btn small soft" data-upl-label="${r.id}">⬆ Upload graphic to Drive<input type="file" hidden data-action="upload" data-id="${r.id}"></label><span class="hint" data-upl-status="${r.id}">Saved in Drive: ${escHtml(hint)}</span></div>`;
+  }
+  async function uploadGraphic(input) {
+    const id = input.dataset.id, file = input.files && input.files[0];
+    input.value = '';
+    if (!file) return;
+    const label = document.querySelector(`[data-upl-label="${id}"]`);
+    // The card can redraw while the file is on its way, so the message is looked up fresh each time.
+    const say = t => { const el = document.querySelector(`[data-upl-status="${id}"]`); if (el) el.textContent = t; };
+    if (file.size > GFX_MAX_BYTES) { RCC.notify(`"${file.name}" is over 25 MB. Please upload a smaller version (export it as a PNG or PDF).`, { kind: 'error' }); return; }
+    if (!file.size) { RCC.notify(`"${file.name}" is empty.`, { kind: 'error' }); return; }
+    if (label) label.style.pointerEvents = 'none';
+    try {
+      say('Uploading… 0%');
+      const safe = file.name.replace(/[^\w.\- ()]+/g, '_').slice(-100);
+      const path = `graphicUploads/${id}/${Date.now()}_${safe}`;
+      const task = firebase.storage().ref(path).put(file, { contentType: file.type || 'application/octet-stream' });
+      await new Promise((resolve, reject) => task.on('state_changed', snap => say(`Uploading… ${Math.round(100 * snap.bytesTransferred / snap.totalBytes)}%`), reject, resolve));
+      say('Saving to Drive…');
+      const res = (await firebase.functions().httpsCallable('uploadGraphicToDrive', { timeout: 300000 })({ requestId: id, storagePath: path, fileName: file.name })).data || {};
+      RCC.notify(`"${res.fileName || file.name}" is in Drive (${res.folder || 'Graphics'}) and linked on this request.`);
+    } catch (err) {
+      say('Upload failed.');
+      RCC.notify('The graphic was not saved to Drive.\n' + ((err && err.message) || 'Please try again.'), { kind: 'error' });
+    } finally {
+      if (label) label.style.pointerEvents = '';
+    }
+  }
+
   /* ---------- filtering ---------- */
   const FOCUS = [
     { key: 'all',       label: 'Everything',        test: () => true },
@@ -548,7 +595,7 @@
     const tags = [...(r.mediaSizes||[]), ...(vans.length ? ['Van: ' + vans.join(', ')] : [])].map(c=>`<span class="pill gray">${escHtml(c)}</span>`).join('');
     const descText = r.mediaDesc || r.eventDesc || '';
     const linkField = canGraphic
-      ? `<div><label class="lab">Graphic file link</label><input type="url" class="cardin wide" placeholder="Paste a Drive link once it's ready…" data-action="link" data-id="${r.id}" value="${escAttr(r.graphicLink||'')}"></div>` : '';
+      ? `<div><label class="lab">Graphic file link</label><input type="url" class="cardin wide" placeholder="Paste a Drive link once it's ready…" data-action="link" data-id="${r.id}" value="${escAttr(r.graphicLink||'')}">${uploadRowHtml(r)}</div>` : '';
 
     // ---- the one next step shown on the summary ----
     const completable = [];
@@ -907,6 +954,7 @@
         .catch(err => { due.value = was; RCC.notify('Could not change the ' + name.toLowerCase() + ' due date. Nothing was changed — try again.\n(' + err.message + ')', { kind: 'error' }); });
       return;
     }
+    const upl = e.target.closest('[data-action="upload"]'); if (upl) { uploadGraphic(upl); return; }
     const link = e.target.closest('[data-action="link"]'); if (link) { upd(link.dataset.id, { graphicLink: link.value.trim() }); return; }
     const mo = e.target.closest('[data-mkt-other]');
     if (mo) { const r0 = allRequests.find(x => x.id === mo.dataset.id); if (r0) RCC.setMarketing(db, r0, currentUser, { other: mo.value }).catch(err => { mo.value = r0.marketingOther || ''; RCC.notify('Could not change the marketing plan. Nothing was changed — try again.\n(' + err.message + ')', { kind: 'error' }); }); return; }
