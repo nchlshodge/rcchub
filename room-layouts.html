@@ -1,0 +1,859 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="preconnect" href="https://www.gstatic.com">
+  <link rel="preload" href="assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/playfair-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="rcc-base.css">
+<title>RCC — Room Layouts</title>
+<meta name="theme-color" content="#2557b8">
+<link rel="stylesheet" href="rcc-ui.css">
+
+<!-- How each room is normally set up, and how it is arranged for one event.
+     Standard setups live in roomSetups/{roomId}; event layouts in roomLayouts/{id} (no guest names);
+     guest names, meal needs and seating live in roomLayoutGuests/{id}, readable only by staff.
+     Anyone signed in can look. Only admins and the facilities team can change anything. -->
+<style>
+  .rl { max-width: 1500px; margin: 0 auto; padding: 14px 18px 40px; }
+  .rl * { box-sizing: border-box; }
+  .rl .bar { display:flex; flex-wrap:wrap; gap:10px 14px; align-items:flex-end; margin-bottom:12px; }
+  .rl .bar .grow { flex:1; }
+  .rl h1 { font-family: 'Playfair Display', Georgia, serif; font-weight:500; font-size:26px; margin:0 0 2px; }
+  .rl label.f { display:flex; flex-direction:column; font-size:11.5px; color:var(--ink-3); gap:3px; }
+  .rl input, .rl select, .rl textarea { font:inherit; font-size:14px; border:1px solid var(--line-2); border-radius:9px; padding:7px 9px; background:#fff; color:var(--ink); }
+  .rl input:focus, .rl select:focus, .rl textarea:focus { outline:none; border-color:var(--blue); box-shadow:0 0 0 3px rgba(37,87,184,.12); }
+  .rl input[type=number] { width:78px; }
+  .rl button { font:inherit; font-size:14px; border:1px solid var(--line-2); background:#fff; border-radius:9px; padding:7px 12px; cursor:pointer; color:var(--ink); }
+  .rl button:hover:not(:disabled) { border-color:var(--blue); color:var(--blue); }
+  .rl button:disabled { opacity:.5; cursor:default; }
+  .rl button.primary { background:var(--blue); border-color:var(--blue); color:#fff; }
+  .rl button.primary:hover:not(:disabled) { background:#1d4698; color:#fff; }
+  .rl button.danger:hover:not(:disabled) { border-color:var(--red); color:var(--red); }
+  .rl .grid3 { display:grid; grid-template-columns:210px minmax(0,1fr) 310px; gap:14px; align-items:start; }
+  .rl .panel { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; }
+  .rl .panel h2 { font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--ink-3); margin:0 0 8px; font-weight:600; font-family:inherit; }
+  .rl .panel + .panel { margin-top:12px; }
+  .rl .pal button { display:block; width:100%; text-align:left; margin-bottom:6px; }
+  .rl .canvas { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:10px; }
+  .rl svg#plan { width:100%; height:auto; display:block; touch-action:none; user-select:none; background:#ece6d8; border-radius:8px; max-height:74vh; }
+  .rl .item { cursor:grab; } .rl.ro .item { cursor:default; } .rl .item:active { cursor:grabbing; }
+  .rl .sel .body { stroke:var(--blue); stroke-width:.3; }
+  .rl .row2 { display:flex; gap:8px; } .rl .row2 > * { flex:1; min-width:0; }
+  .rl .stat { display:flex; justify-content:space-between; font-size:13.5px; padding:3px 0; color:var(--ink-2); }
+  .rl .stat b { color:var(--ink); }
+  .rl .warn { color:var(--red); font-size:13px; margin-top:6px; line-height:1.4; }
+  .rl .ok { color:var(--green); font-size:13px; margin-top:6px; }
+  .rl .hint { font-size:12.5px; color:var(--ink-3); line-height:1.5; margin:6px 0 0; }
+  .rl textarea { width:100%; min-height:76px; resize:vertical; }
+  .rl .toolbar { display:flex; flex-wrap:wrap; gap:6px 10px; margin-bottom:8px; align-items:flex-end; }
+  .rl .sublabel { font-size:11.5px; color:var(--ink-3); margin:10px 0 3px; display:block; }
+  .rl .banner { background:var(--gold-soft); border:1px solid var(--gold); color:var(--gold-ink); border-radius:10px; padding:9px 12px; font-size:13.5px; margin-bottom:10px; line-height:1.45; }
+  .rl .banner.info { background:var(--blue-soft); border-color:#b9c9ee; color:var(--blue-ink); }
+  .rl .tabs { display:flex; gap:6px; margin-bottom:8px; }
+  .rl .tabs button.on { background:var(--blue-soft); border-color:var(--blue); color:var(--blue-ink); }
+  .rl ul.steps { list-style:none; margin:0; padding:0; max-height:280px; overflow:auto; }
+  .rl ul.steps li { padding:5px 0; border-top:1px solid var(--line); font-size:13.5px; }
+  .rl ul.steps li:first-child { border-top:none; }
+  .rl ul.steps label { display:flex; gap:8px; align-items:flex-start; cursor:pointer; }
+  .rl ul.steps input { margin-top:3px; width:auto; }
+  .rl ul.steps input:checked + span { color:var(--ink-3); text-decoration:line-through; }
+  .rl .newbox { background:var(--bg); border:1px solid var(--line); border-radius:12px; padding:12px; margin-bottom:10px; }
+  .rl .invcard { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px 16px; margin-bottom:12px; }
+  .rl .invcard h3 { margin:0 0 8px; font-size:16px; font-family:'Playfair Display', Georgia, serif; font-weight:500; }
+  .rl .invgrid { display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:10px 24px; }
+  .rl .storerow { display:flex; gap:8px; margin-bottom:6px; align-items:center; }
+  .rl .storerow input[data-f=location] { flex:1; min-width:0; } .rl .storerow input[data-f=qty] { width:80px; }
+  .rl .invnote { font-size:13px; margin-top:8px; }
+  .rl .invnote.good { color:var(--green); } .rl .invnote.bad { color:var(--red); } .rl .invnote.muted { color:var(--ink-3); }
+  .rl ul.furn { list-style:none; margin:8px 0 0; padding:0; }
+  .rl ul.furn li { padding:5px 0; border-top:1px solid var(--line); font-size:13.5px; }
+  .rl ul.furn li.short { color:var(--red); font-weight:600; }
+  .rl .printonly { display:none; }
+  .rl.ro .editonly { display:none !important; }
+  .rl .status { font-size:12.5px; color:var(--ink-3); align-self:center; }
+  .rl .status.dirty { color:var(--red); font-weight:600; }
+  .rl table.pt { width:100%; border-collapse:collapse; font-size:13px; }
+  .rl table.pt td, .rl table.pt th { text-align:left; padding:4px 8px; border-bottom:1px solid #ddd; vertical-align:top; }
+  @media (max-width: 1000px) { .rl .grid3 { grid-template-columns:1fr; } }
+  @media print {
+    #rccNav, .rl .bar, .rl .pal, .rl .side, .rl .toolbar, .rl .noprint, .rl .banner { display:none !important; }
+    .rl .grid3 { display:block; } .rl { padding:0; } .rl .canvas { border:none; padding:0; }
+    .rl svg#plan { max-height:none; } body { background:#fff; }
+    .rl .printonly { display:block; } .rl .pagebreak { page-break-before:always; }
+  }
+</style>
+</head>
+<body>
+<div id="rccBoot" class="rcc-boot" role="status"><img src="assets/rcc-logo-plain-96.png" width="64" height="64" alt=""><b>RCC</b><span>Loading…</span></div>
+
+<div id="loginScreen" class="rcc-login" style="display:none;">
+  <img src="assets/rcc-logo-plain-96.png" alt="">
+  <h1>Room Layouts</h1>
+  <p>Sign in to see how each room is set up.</p>
+  <button id="googleSignInBtn" type="button">Sign in with Google</button>
+</div>
+
+<div id="appShell" style="display:none;">
+  <header id="rccNav"></header>
+
+  <div class="rl" id="rl">
+    <div class="bar">
+      <div>
+        <h1>Room layouts</h1>
+        <a href="rooms.html" id="backToMap" style="font-size:13px;">← Back to the room map</a>
+      </div>
+      <label class="f">Room<select id="roomSel"></select></label>
+      <label class="f">Showing<select id="viewSel" style="min-width:230px"></select></label>
+      <button id="newEventBtn" class="editonly">+ New layout for an event</button>
+      <button id="invBtn">Furniture &amp; storage</button>
+      <span class="grow"></span>
+      <span class="status" id="status"></span>
+      <button id="undoBtn" class="editonly">Undo</button>
+      <button id="pngBtn">Save picture</button>
+      <button id="printBtn">Print</button>
+      <button id="saveBtn" class="primary editonly">Save</button>
+    </div>
+
+    <div id="banners"></div>
+
+    <section id="invSection" hidden>
+      <div class="invcard">
+        <h3>Furniture &amp; storage</h3>
+        <p class="hint" style="margin:0">How many of each we own and where the ones not in use are kept. Together with each room's standard setup, this shows where every table and chair is supposed to be. When someone takes tables for an event, the layout's steps say where they came from and where they go back.</p>
+        <div class="row2 editonly-admin" style="margin-top:10px;max-width:340px"><button id="invSave" class="primary">Save furniture &amp; storage</button><span class="status" id="invStatus"></span></div>
+      </div>
+      <div id="invBody"></div>
+      <datalist id="locList"></datalist>
+    </section>
+
+    <div class="grid3">
+      <aside class="pal editonly">
+        <div class="panel">
+          <h2>Add to room</h2>
+          <div id="palette"></div>
+          <p class="hint">Click to add, then drag it where you want it. Arrow keys nudge, R rotates, Delete removes.</p>
+        </div>
+        <div class="panel">
+          <h2>Quick fill</h2>
+          <label class="f">Guests expected<input type="number" id="fillGuests" value="100" min="1"></label>
+          <div style="height:8px"></div>
+          <button id="fillBanquet" style="width:100%;margin-bottom:6px">Banquet (round tables)</button>
+          <button id="fillTheater" style="width:100%;margin-bottom:6px">Theater (rows)</button>
+          <button id="fillClass" style="width:100%">Classroom (long tables)</button>
+          <p class="hint">Replaces tables and chairs; stage, doors and other items stay.</p>
+        </div>
+      </aside>
+
+      <section class="canvas">
+        <div class="newbox editonly" id="newBox" hidden>
+          <div class="row2">
+            <label class="f">Event name<input id="newName" list="eventSuggest" placeholder="Game Night" maxlength="100"></label>
+            <label class="f">Date<input type="date" id="newDate"></label>
+          </div>
+          <datalist id="eventSuggest"></datalist>
+          <div class="row2" style="margin-top:8px"><button id="newCreate" class="primary">Start from the standard setup</button><button id="newCancel">Cancel</button></div>
+          <p class="hint">Starts as a copy of how the room is normally set up. Rearrange it for the event; the steps to set up and to put the room back are worked out for you.</p>
+        </div>
+        <div class="printonly" id="printHead"></div>
+        <div class="toolbar noprint">
+          <label class="f">Width (ft)<input type="number" id="roomW" min="5" max="300"></label>
+          <label class="f">Length (ft)<input type="number" id="roomH" min="5" max="300"></label>
+          <label class="f editonly">Snap<select id="snapSel"><option value="0.5">6 in</option><option value="1" selected>1 ft</option><option value="2">2 ft</option><option value="0">Off</option></select></label>
+          <label class="f" id="nameWrap" style="display:none">Layout name<input id="nameIn" style="width:190px" maxlength="100"></label>
+          <label class="f" id="dateWrap" style="display:none">Date<input type="date" id="dateIn"></label>
+          <label class="f" id="ghostWrap" style="display:none;flex-direction:row;align-items:center;gap:6px;padding-bottom:8px"><input type="checkbox" id="ghostChk" checked style="width:auto"> Show standard setup faintly</label>
+        </div>
+        <svg id="plan" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Room layout"></svg>
+        <p class="hint noprint" id="sizeHint"></p>
+        <div class="printonly" id="printSteps"></div>
+        <div class="printonly" id="seatList"></div>
+      </section>
+
+      <aside class="side">
+        <div class="panel editonly" id="propsPanel"></div>
+        <div class="panel">
+          <h2>Totals</h2>
+          <div id="totals"></div>
+        </div>
+        <div class="panel" id="stepsPanel" hidden>
+          <h2>Setup &amp; reset steps</h2>
+          <div class="tabs"><button id="tabSetup" class="on">Set up for event</button><button id="tabReset">Reset after</button></div>
+          <div id="stepsSummary" class="hint" style="margin:0 0 6px"></div>
+          <ul class="steps" id="stepsList"></ul>
+          <div id="furnBox" hidden><div class="sublabel">Tables &amp; chairs to move</div><ul class="furn" id="furnList"></ul></div>
+          <button id="resetStdBtn" class="editonly" style="margin-top:8px">Put back to the standard setup</button>
+        </div>
+        <div class="panel editonly" id="guestPanel" hidden>
+          <h2>Guest seating</h2>
+          <span class="sublabel" style="margin-top:0">Guests, one per line. Add needs after a bar: <i>Jane Smith | vegetarian</i></span>
+          <textarea id="guestList" placeholder="Jane Smith | vegetarian&#10;John Smith"></textarea>
+          <button id="csvImpBtn" style="margin-top:6px">Import names from CSV</button>
+          <input type="file" id="csvFile" accept=".csv,text/csv,text/plain" hidden>
+          <span class="sublabel">Keep together (one group per line, names separated by commas)</span>
+          <textarea id="togetherList" placeholder="Jane Smith, John Smith"></textarea>
+          <span class="sublabel">Keep apart (one pair or group per line)</span>
+          <textarea id="apartList" placeholder="Mary Lee, Bob Jones"></textarea>
+          <div class="row2" style="margin-top:8px"><button id="autoSeat" class="primary">Auto-seat</button><button id="clearSeat">Clear</button></div>
+          <div id="guestInfo"></div>
+          <p class="hint">Guest names and needs are only visible to admins and the facilities team.</p>
+        </div>
+        <div class="panel editonly" id="needsPanel" hidden>
+          <h2>Meals &amp; needs</h2>
+          <div id="needs"></div>
+          <button id="csvExpBtn" style="margin-top:8px">Export seating (CSV)</button>
+        </div>
+      </aside>
+    </div>
+  </div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-firestore-compat.js"></script>
+<script src="room-logic.js"></script>
+<script src="room-layout-logic.js"></script>
+<script src="rcc-audit.js"></script>
+<script src="rcc-shell.js"></script>
+<script src="rcc-common.js"></script>
+<script>
+(function () {
+  'use strict';
+  const LG = window.RoomLayoutLogic, RL = window.RoomLogic;
+  const $ = id => document.getElementById(id);
+  const esc = LG.esc, clamp = LG.clamp, keyOf = LG.keyOf;
+  const MAX_HISTORY = 60, NUDGE_FINE = 0.25;
+
+  // Developer mode, only on localhost: ?local=1 skips sign-in and keeps data in this browser (?role=viewer tries the read-only view).
+  const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname) && /[?&]local=1/.test(location.search);
+  const params = new URLSearchParams(location.search);
+
+  // Replace an element's contents with markup. Every dynamic value in the markup is passed through esc() first.
+  function setMarkup(el, markup) {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    el.replaceChildren(range.createContextualFragment(markup));
+  }
+  const plain = v => JSON.parse(JSON.stringify(v));                 // drops undefined, which Firestore refuses
+  const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const prettyDate = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }); };
+  const fileSafe = s => s.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') || 'layout';
+
+  // ------------------------------------------------------------------ storage (Firestore, or the browser in local mode)
+  let db = null, auth = null, currentUser = null, canEdit = false;
+
+  const FireStore = {
+    async getSetup(roomId) { const d = await db.collection('roomSetups').doc(roomId).get(); return d.exists ? d.data() : null; },
+    async saveSetup(roomId, data) { await db.collection('roomSetups').doc(roomId).set(data); },
+    async listLayouts(roomId) {
+      const s = await db.collection('roomLayouts').where('roomId', '==', roomId).get();
+      return s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    },
+    async getLayout(id) { const d = await db.collection('roomLayouts').doc(id).get(); return d.exists ? { id: d.id, ...d.data() } : null; },
+    async saveLayout(id, data) {
+      if (id) { await db.collection('roomLayouts').doc(id).set(data, { merge: true }); return id; }
+      return (await db.collection('roomLayouts').add(data)).id;
+    },
+    async deleteLayout(id) { await db.collection('roomLayouts').doc(id).delete(); await db.collection('roomLayoutGuests').doc(id).delete().catch(() => {}); },
+    async getGuests(id) { try { const d = await db.collection('roomLayoutGuests').doc(id).get(); return d.exists ? d.data() : null; } catch (e) { return null; } },
+    async getInventory() { const s = await db.collection('furnitureInventory').get(); return Object.fromEntries(s.docs.map(d => [d.id, d.data()])); },
+    async saveInventory(cat, data) { await db.collection('furnitureInventory').doc(cat).set(data); },
+    async getAllSetups() { const s = await db.collection('roomSetups').get(); return Object.fromEntries(s.docs.map(d => [d.id, d.data()])); },
+    async saveGuests(id, data) { await db.collection('roomLayoutGuests').doc(id).set(data); },
+    stamp(extra) { return { ...extra, updatedAt: firebase.firestore.FieldValue.serverTimestamp(), updatedBy: currentUser.uid }; },
+    createStamp() { return { createdAt: firebase.firestore.FieldValue.serverTimestamp(), createdBy: currentUser.uid }; }
+  };
+  const LocalStore = {
+    read(k) { try { return JSON.parse(localStorage.getItem('rlLocal.' + k)) || {}; } catch (e) { return {}; } },
+    write(k, v) { localStorage.setItem('rlLocal.' + k, JSON.stringify(v)); },
+    async getSetup(roomId) { return this.read('setups')[roomId] || null; },
+    async saveSetup(roomId, data) { this.write('setups', { ...this.read('setups'), [roomId]: data }); },
+    async listLayouts(roomId) { return Object.entries(this.read('layouts')).map(([id, d]) => ({ id, ...d })).filter(d => d.roomId === roomId).sort((a, b) => String(b.date).localeCompare(String(a.date))); },
+    async getLayout(id) { const d = this.read('layouts')[id]; return d ? { id, ...d } : null; },
+    async saveLayout(id, data) { const k = id || 'L' + Math.random().toString(36).slice(2, 8); const all = this.read('layouts'); this.write('layouts', { ...all, [k]: { ...(all[k] || {}), ...data } }); return k; },
+    async deleteLayout(id) { const { [id]: _gone, ...rest } = this.read('layouts'); this.write('layouts', rest); },
+    async getGuests(id) { return this.read('guests')[id] || null; },
+    async getInventory() { return this.read('inventory'); },
+    async saveInventory(cat, data) { this.write('inventory', { ...this.read('inventory'), [cat]: data }); },
+    async getAllSetups() { return this.read('setups'); },
+    async saveGuests(id, data) { this.write('guests', { ...this.read('guests'), [id]: data }); },
+    stamp(extra) { return { ...extra, updatedAt: new Date().toISOString(), updatedBy: 'local' }; },
+    createStamp() { return { createdAt: new Date().toISOString(), createdBy: 'local' }; }
+  };
+  const store = () => (LOCAL ? LocalStore : FireStore);
+
+  // ------------------------------------------------------------------ state (updates build new objects)
+  let roomId = RL.BY_ID[params.get('room')] ? params.get('room') : 'fellowship';
+  let standard = null;          // the room's saved standard setup: { w, h, items } or null
+  let layouts = [];             // event layouts for this room (summaries)
+  let mode = 'setup';           // 'setup' (editing the standard) or 'layout' (one event's arrangement)
+  let doc = blankDoc();         // what is on screen: { id?, name, date, w, h, items, guests, together, apart }
+  let selectedId = null, history = [], drag = null, dirty = false, stepTab = 'setup';
+  let isAdmin = false, inventory = {}, allSetups = {}, invDraft = {}, invOpen = false, invDirty = false;   // furniture inventory (admins edit; everyone reads)
+
+  function blankDoc() { const s = LG.sizeFor(roomId); return { name: '', date: '', w: s.w, h: s.h, items: [], guests: '', together: '', apart: '' }; }
+  const roomName = () => (RL.BY_ID[roomId] || { name: roomId }).name;
+
+  function setDoc(next, { record = true, markDirty = true } = {}) {
+    if (record) history = [...history.slice(-MAX_HISTORY + 1), doc];
+    doc = next;
+    if (markDirty) dirty = true;
+    render();
+  }
+  const updateItem = (id, patch, opts) => setDoc({ ...doc, items: doc.items.map(i => i.id === id ? { ...i, ...patch } : i) }, opts);
+  const snapVal = v => { const s = +$('snapSel').value; return s ? Math.round(v / s) * s : v; };
+
+  // ------------------------------------------------------------------ loading
+  function confirmLeave() { return !dirty || confirm('You have changes that are not saved. Leave without saving?'); }
+
+  async function loadRoom(id, layoutId, opts) {
+    opts = opts || {};
+    roomId = id; selectedId = null; history = []; dirty = false;
+    try {
+      [standard, layouts] = await Promise.all([store().getSetup(roomId), store().listLayouts(roomId)]);
+    } catch (e) { standard = null; layouts = []; showError('Could not load this room: ' + e.message); }
+    if (standard) { standard = { ...standard, items: LG.cleanItems(standard.items) }; allSetups = { ...allSetups, [roomId]: standard }; }
+    if (layoutId && layouts.some(l => l.id === layoutId)) await openLayout(layoutId);
+    else openStandard();
+    if (opts.startNew) showNewBox(opts.date);
+    syncUrl();
+  }
+  function openStandard() {
+    mode = 'setup';
+    doc = standard ? { name: '', date: '', w: standard.w, h: standard.h, items: standard.items, guests: '', together: '', apart: '' } : blankDoc();
+    dirty = false; history = []; selectedId = null; render();
+  }
+  async function openLayout(layoutId) {
+    const l = await store().getLayout(layoutId);
+    if (!l) { openStandard(); return; }
+    const g = canEdit ? await store().getGuests(layoutId) : null;
+    const seating = (g && g.seating) || {};
+    const items = LG.cleanItems(l.items).map(i => ({ ...i, guests: Array.isArray(seating[i.id]) ? seating[i.id].map(String) : [] }));
+    mode = 'layout';
+    doc = { id: l.id, name: l.name, date: l.date, w: l.w, h: l.h, items, guests: (g && g.guests) || '', together: (g && g.together) || '', apart: (g && g.apart) || '' };
+    dirty = false; history = []; selectedId = null; render();
+  }
+  function syncUrl() {
+    const q = new URLSearchParams({ room: roomId });
+    if (mode === 'layout' && doc.id) q.set('layout', doc.id);
+    if (LOCAL) q.set('local', '1');
+    history_replace('?' + q.toString());
+  }
+  const history_replace = q => { try { window.history.replaceState(null, '', q); } catch (e) { /* ignore */ } };
+  function showError(msg) { setMarkup($('banners'), `<div class="banner">${esc(msg)}</div>`); }
+
+  // ------------------------------------------------------------------ saving
+  const stripGuests = items => items.map(({ guests, ...rest }) => rest);
+
+  async function save() {
+    if (!canEdit) return;
+    const btn = $('saveBtn'); btn.disabled = true;
+    try {
+      const s = store();
+      if (mode === 'setup') {
+        const data = s.stamp({ roomId, w: doc.w, h: doc.h, items: plain(stripGuests(doc.items)) });
+        await s.saveSetup(roomId, data);
+        standard = { ...data, items: LG.cleanItems(data.items) };
+        allSetups = { ...allSetups, [roomId]: standard };
+        audit('room.setup.save', 'roomSetup', roomId, `Saved the standard setup for ${roomName()}`);
+      } else {
+        const name = (doc.name || '').trim() || (roomName() + ' layout');
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(doc.date || '')) { alert('Pick the date of the event first.'); return; }
+        const base = { roomId, name, date: doc.date, w: doc.w, h: doc.h, items: plain(stripGuests(doc.items)) };
+        const id = await s.saveLayout(doc.id || null, doc.id ? s.stamp(base) : { ...s.stamp(base), ...s.createStamp() });
+        const seating = Object.fromEntries(doc.items.filter(i => (i.guests || []).length).map(i => [i.id, i.guests]));
+        await s.saveGuests(id, { guests: doc.guests || '', together: doc.together || '', apart: doc.apart || '', seating });
+        doc = { ...doc, id, name };
+        layouts = await s.listLayouts(roomId);
+        audit('room.layout.save', 'roomLayout', id, `Saved the layout "${name}" for ${roomName()} on ${doc.date}`);
+        syncUrl();
+      }
+      dirty = false; render();
+    } catch (e) {
+      alert('Could not save: ' + (e && e.message ? e.message : e));
+    } finally { btn.disabled = false; }
+  }
+  function audit(action, kind, id, text) { try { if (window.RccAudit && !LOCAL) window.RccAudit.log(action, kind, id, text); } catch (e) { /* audit is best effort */ } }
+
+  // ------------------------------------------------------------------ rendering
+  function render() {
+    const rl = $('rl');
+    rl.classList.toggle('ro', !canEdit);
+    setMarkup($('roomSel'), RL.ROOMS.map(r => `<option value="${esc(r.id)}"${r.id === roomId ? ' selected' : ''}>${esc(r.name)}</option>`).join(''));
+    setMarkup($('viewSel'),
+      `<option value="setup"${mode === 'setup' ? ' selected' : ''}>Standard setup${standard ? '' : ' (not laid out yet)'}</option>` +
+      layouts.map(l => `<option value="${esc(l.id)}"${mode === 'layout' && doc.id === l.id ? ' selected' : ''}>${esc(prettyDate(l.date))} · ${esc(l.name)}</option>`).join('') +
+      (mode === 'layout' && !doc.id ? `<option value="__new" selected>New (not saved) · ${esc(doc.name || 'event')}</option>` : ''));
+    $('backToMap').setAttribute('href', 'rooms.html');
+
+    const isLayout = mode === 'layout';
+    $('nameWrap').style.display = isLayout ? '' : 'none';
+    $('dateWrap').style.display = isLayout ? '' : 'none';
+    $('ghostWrap').style.display = isLayout && standard ? '' : 'none';
+    $('stepsPanel').hidden = !(isLayout && standard);
+    $('guestPanel').hidden = !(isLayout && canEdit);
+    $('needsPanel').hidden = !(isLayout && canEdit);
+    $('roomW').disabled = $('roomH').disabled = isLayout || !canEdit;
+    $('resetStdBtn').hidden = !isLayout;
+    setIfIdle('roomW', doc.w); setIfIdle('roomH', doc.h); setIfIdle('nameIn', doc.name); setIfIdle('dateIn', doc.date || '');
+    setIfIdle('guestList', doc.guests || ''); setIfIdle('togetherList', doc.together || ''); setIfIdle('apartList', doc.apart || '');
+    $('sizeHint').textContent = isLayout || !canEdit ? '' : 'Room sizes start as rough placeholders. Enter the real width and length, lay out how the room is normally set up, then Save.';
+
+    $('plan').setAttribute('viewBox', `-2 -2 ${doc.w + 4} ${doc.h + 4}`);
+    const ghost = isLayout && standard && $('ghostChk').checked
+      ? `<g opacity=".28" pointer-events="none">${standard.items.map(i => LG.itemSvg(i, { noLabels: true })).join('')}</g>` : '';
+    setMarkup($('plan'),
+      `<defs><pattern id="g" width="5" height="5" patternUnits="userSpaceOnUse"><path d="M5 0H0V5" fill="none" stroke="#e4ddcc" stroke-width=".06"/></pattern></defs>` +
+      `<rect x="0" y="0" width="${doc.w}" height="${doc.h}" fill="#fffdf7" stroke="#3a352c" stroke-width=".4"/>` +
+      `<rect x="0" y="0" width="${doc.w}" height="${doc.h}" fill="url(#g)"/>` + ghost +
+      doc.items.map(i => LG.itemSvg(i, { selected: i.id === selectedId })).join('') +
+      `<text x="${doc.w / 2}" y="${doc.h + 1.6}" font-size="1.1" text-anchor="middle" fill="#57514a">${doc.w} ft × ${doc.h} ft</text>`);
+
+    setMarkup($('printHead'), `<h2 style="font-family:Georgia,serif;margin:0">${esc(isLayout ? (doc.name || 'Layout') : 'Standard setup')} — ${esc(roomName())}</h2>` +
+      `<div>${isLayout && doc.date ? esc(prettyDate(doc.date)) + ' · ' : ''}${doc.w} × ${doc.h} ft</div>`);
+    renderStatus(); renderBanners(); renderProps(); renderTotals(); renderSteps();
+    if (isLayout && canEdit) { renderGuestInfo(); renderNeeds(); renderSeatList(); } else { setMarkup($('seatList'), ''); }
+  }
+  function setIfIdle(id, v) { const el = $(id); if (document.activeElement !== el) el.value = v; }
+  function renderStatus() {
+    const el = $('status');
+    el.textContent = !canEdit ? 'View only' : dirty ? 'Unsaved changes' : (mode === 'layout' && !doc.id ? 'Not saved yet' : 'Saved');
+    el.classList.toggle('dirty', dirty && canEdit);
+  }
+  function renderBanners() {
+    const parts = [];
+    if (mode === 'setup' && !standard) {
+      parts.push(canEdit
+        ? '<div class="banner info"><b>This room has no standard setup yet.</b> Lay out how it normally looks (tables, chairs, stage), enter the real room size, then Save. That becomes the default everyone sees, and event layouts start from it.</div>'
+        : '<div class="banner info">This room\'s standard setup has not been laid out yet.</div>');
+    } else if (mode === 'setup' && canEdit) {
+      parts.push('<div class="banner info">You are editing the <b>standard setup</b>: how this room looks when nothing special is happening. This is what the room is reset to after events.</div>');
+    }
+    if (mode === 'layout' && !standard) parts.push('<div class="banner">This room has no standard setup yet, so there is nothing to compare with. Lay out the standard setup first.</div>');
+    setMarkup($('banners'), parts.join(''));
+  }
+
+  function renderTotals() {
+    const t = LG.totalsOf(doc.items);
+    const out = doc.items.filter(i => LG.sticksOut(i, doc));
+    setMarkup($('totals'),
+      `<div class="stat"><span>Tables</span><b>${t.tables}</b></div>` +
+      `<div class="stat"><span>Chair rows</span><b>${t.rows}</b></div>` +
+      `<div class="stat"><span>Chairs to set out</span><b>${t.seats}</b></div>` +
+      (mode === 'layout' && standard ? (() => { const s = LG.totalsOf(standard.items); return `<div class="stat"><span>Standard setup has</span><b>${s.tables} tables · ${s.seats} chairs</b></div>`; })() : '') +
+      (out.length ? `<div class="warn">${out.length} item${out.length > 1 ? 's' : ''} stick out past the walls.</div>` : ''));
+  }
+
+  function stepsFor(tab) { return tab === 'setup' ? LG.diffItems(standard.items, doc.items) : LG.diffItems(doc.items, standard.items); }
+  function renderSteps() {
+    if (!(mode === 'layout' && standard)) { setMarkup($('printSteps'), ''); $('furnBox').hidden = true; return; }
+    const steps = stepsFor(stepTab);
+    $('tabSetup').classList.toggle('on', stepTab === 'setup');
+    $('tabReset').classList.toggle('on', stepTab === 'reset');
+    $('stepsSummary').textContent = steps.length
+      ? LG.summarizeSteps(steps) + (stepTab === 'setup' ? ' to set up for this event.' : ' to put the room back.')
+      : 'Same as the standard setup. Nothing to change.';
+    setMarkup($('stepsList'), steps.length
+      ? steps.map(s => `<li><label><input type="checkbox"><span>${esc(s.text)}</span></label></li>`).join('')
+      : '<li class="hint">Nothing to change.</li>');
+    const plan = LG.stockPlan(inventory, standard.items, doc.items);
+    const furn = stepTab === 'setup' ? plan.setup : plan.reset;
+    $('furnBox').hidden = !furn.length && !plan.short.length;
+    setMarkup($('furnList'), furn.map(l => `<li>${esc(l)}</li>`).join('') + plan.short.map(l => `<li class="short">${esc(l)}</li>`).join(''));
+    const list = (tab, lines) => { const st = stepsFor(tab); const all = [...st.map(x => x.text), ...lines];
+      return all.length ? '<ol>' + all.map(t => `<li>${esc(t)}</li>`).join('') + '</ol>' : '<p>Nothing to change.</p>'; };
+    setMarkup($('printSteps'), `<div class="pagebreak"></div><h3>Set up for the event</h3>${list('setup', plan.setup)}<h3>Put the room back after</h3>${list('reset', plan.reset)}` +
+      (plan.short.length ? `<h3>Not enough</h3><ul>${plan.short.map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : ''));
+  }
+
+  function renderGuestInfo() {
+    const guests = LG.parseGuests(doc.guests);
+    const seated = new Set(LG.seatableItems(doc.items).flatMap(t => (t.guests || []).map(keyOf)));
+    const seats = LG.seatableItems(doc.items).reduce((s, i) => s + i.seats, 0);
+    const unseated = guests.filter(g => !seated.has(keyOf(g.name)));
+    const conflicts = LG.findConflicts(doc), split = LG.findSplitGroups(doc);
+    let html = `<div class="hint">${guests.length} guests, ${guests.length - unseated.length} seated, ${seats} table seats.` +
+      (guests.length > seats ? ` ${guests.length - seats} more guests than seats.` : '') + '</div>';
+    if (conflicts.length) html += `<div class="warn">Should be apart: ${conflicts.map(esc).join('; ')}</div>`;
+    if (split.length) html += `<div class="warn">Not together: ${split.map(esc).join('; ')}</div>`;
+    if (unseated.length && unseated.length < guests.length) html += `<div class="warn">Not seated: ${unseated.map(g => esc(g.name)).join(', ')}</div>`;
+    if (guests.length && !conflicts.length && !split.length && !unseated.length) html += '<div class="ok">Everyone is seated and all rules are met.</div>';
+    setMarkup($('guestInfo'), html);
+  }
+  function renderNeeds() {
+    const counts = new Map();
+    LG.parseGuests(doc.guests).forEach(g => g.tags.forEach(t => counts.set(t.toLowerCase(), (counts.get(t.toLowerCase()) || 0) + 1)));
+    const rows = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([t, n]) => `<div class="stat"><span>${esc(t)}</span><b>${n}</b></div>`).join('');
+    setMarkup($('needs'), rows || '<p class="hint">Dietary and access needs you add after a bar in the guest list are counted here.</p>');
+  }
+  function renderSeatList() {
+    const byKey = new Map(LG.parseGuests(doc.guests).map(g => [keyOf(g.name), g]));
+    const rows = LG.seatableItems(doc.items).filter(t => (t.guests || []).length).map(t =>
+      `<tr><th>${esc(t.label)}</th><td>${t.guests.map(n => { const g = byKey.get(keyOf(n)); return esc(n) + (g && g.tags.length ? ` <i>(${esc(g.tags.join(', '))})</i>` : ''); }).join('<br>')}</td></tr>`).join('');
+    setMarkup($('seatList'), rows ? `<div class="pagebreak"></div><h3>Seating list</h3><table class="pt">${rows}</table>` : '');
+  }
+
+  function renderProps() {
+    const it = doc.items.find(i => i.id === selectedId);
+    const p = $('propsPanel');
+    if (!it) { setMarkup(p, '<h2>Selected item</h2><p class="hint">Click something in the room to edit it.</p>'); return; }
+    const guestBox = mode === 'layout' && it.seats > 0 && it.type !== 'chairrow';
+    setMarkup(p, `<h2>Selected item</h2>
+      <label class="f">Label<input id="pLabel" value="${esc(it.label)}" maxlength="40"></label>
+      <div style="height:8px"></div>
+      <div class="row2">
+        ${it.type === 'block' ? '' : `<label class="f">${it.type === 'chairrow' ? 'Chairs' : 'Seats'}<input type="number" id="pSeats" min="0" max="60" value="${it.seats}"></label>`}
+        <label class="f">Rotate (°)<input type="number" id="pRot" step="15" value="${Math.round(it.rot)}"></label>
+      </div>
+      <div style="height:8px"></div>
+      <div class="row2">
+        <label class="f">${it.type === 'round' ? 'Diameter (ft)' : 'Width (ft)'}<input type="number" id="pW" step="0.5" min="1" value="${it.w}" ${it.type === 'chairrow' ? 'disabled' : ''}></label>
+        ${it.type !== 'round' && it.type !== 'chairrow' ? `<label class="f">Depth (ft)<input type="number" id="pH" step="0.5" min="0.5" value="${it.h}"></label>` : ''}
+      </div>
+      ${guestBox ? `<div style="height:8px"></div><label class="f">Seated here (one per line)<textarea id="pGuests">${esc((it.guests || []).join('\n'))}</textarea></label>` : ''}
+      <div class="row2" style="margin-top:10px"><button id="pDup">Duplicate</button><button id="pDel" class="danger">Remove</button></div>`);
+    const on = (id, ev, fn) => { const e = $(id); if (e) e.addEventListener(ev, fn); };
+    on('pLabel', 'change', e => updateItem(it.id, { label: e.target.value.slice(0, 40) }));
+    on('pSeats', 'change', e => { const n = clamp(parseInt(e.target.value, 10) || 0, 0, 60);
+      updateItem(it.id, it.type === 'chairrow' ? { seats: n, w: Math.max(1, n) * LG.CHAIR } : { seats: n }); });
+    on('pRot', 'change', e => updateItem(it.id, { rot: ((+e.target.value || 0) % 360 + 360) % 360 }));
+    on('pW', 'change', e => { const v = clamp(+e.target.value || it.w, 1, 100); updateItem(it.id, it.type === 'round' ? { w: v, h: v } : { w: v }); });
+    on('pH', 'change', e => updateItem(it.id, { h: clamp(+e.target.value || it.h, 0.5, 100) }));
+    on('pGuests', 'change', e => updateItem(it.id, { guests: e.target.value.split('\n').map(s => s.trim()).filter(Boolean) }));
+    on('pDup', 'click', () => duplicateItem(it));
+    on('pDel', 'click', () => removeItem(it.id));
+  }
+
+  // ------------------------------------------------------------------ editing actions
+  function addFromCatalog(c) {
+    if (doc.items.length >= LG.MAX_ITEMS) { alert('That is the most items one layout can hold.'); return; }
+    const n = doc.items.filter(i => i.label.startsWith(c.name)).length + 1;
+    const it = { id: LG.newId(), type: c.type, x: snapVal(doc.w / 2), y: snapVal(doc.h / 2), rot: 0, w: c.w, h: c.h, seats: c.seats,
+                 label: c.type === 'block' && c.key !== 'box' ? c.name : `${c.name} ${n}`, fill: c.fill, guests: [] };
+    selectedId = it.id;
+    setDoc({ ...doc, items: [...doc.items, it] });
+  }
+  function duplicateItem(it) {
+    if (doc.items.length >= LG.MAX_ITEMS) return;
+    const copy = { ...it, id: LG.newId(), x: it.x + 2, y: it.y + 2, label: it.label + ' copy', guests: [] };
+    selectedId = copy.id;
+    setDoc({ ...doc, items: [...doc.items, copy] });
+  }
+  function removeItem(id) { selectedId = null; setDoc({ ...doc, items: doc.items.filter(i => i.id !== id) }); }
+
+  function fillRound(guests) {
+    const seatsPer = 8, d = 5, cell = d + 2 * (LG.CHAIR + LG.CHAIR_GAP) + 1.5;
+    const cols = Math.max(1, Math.floor((doc.w - 4) / cell));
+    return Array.from({ length: Math.ceil(guests / seatsPer) }, (_, k) => ({ id: LG.newId(), type: 'round', w: d, h: d, seats: seatsPer, rot: 0, label: `Table ${k + 1}`, guests: [],
+      x: 2 + cell / 2 + (k % cols) * cell + (doc.w - 4 - cols * cell) / 2, y: 2 + cell / 2 + Math.floor(k / cols) * cell }));
+  }
+  function fillRows(guests) {
+    const half = Math.max(1, Math.floor((doc.w - 8) / LG.CHAIR / 2));
+    const out = [];
+    for (let r = 0; r < Math.ceil(guests / (half * 2)); r++) {
+      [-1, 1].forEach((side, s) => { const w = half * LG.CHAIR;
+        out.push({ id: LG.newId(), type: 'chairrow', w, h: LG.CHAIR, seats: half, rot: 0, label: `Row ${r + 1}${s ? 'R' : 'L'}`, guests: [],
+                   x: doc.w / 2 + side * (w / 2 + 1.5), y: 2 + LG.CHAIR / 2 + r * (LG.CHAIR + 1.1) }); });
+    }
+    return out;
+  }
+  function fillClass(guests) {
+    const tw = 6, th = 2.5, per = 3, rowGap = th + LG.CHAIR + 2;
+    const perRow = Math.max(1, Math.floor((doc.w - 4) / (tw + 1)));
+    return Array.from({ length: Math.ceil(guests / per) }, (_, k) => ({ id: LG.newId(), type: 'rect', w: tw, h: th, seats: per, rot: 0, label: `Table ${k + 1}`, guests: [],
+      x: 2 + tw / 2 + (k % perRow) * (tw + 1) + (doc.w - 4 - perRow * (tw + 1)) / 2, y: 2 + th / 2 + Math.floor(k / perRow) * rowGap }));
+  }
+  function quickFill(kind) {
+    const g = clamp(parseInt($('fillGuests').value, 10) || 1, 1, 2000);
+    const made = { banquet: fillRound, theater: fillRows, classroom: fillClass }[kind](g).slice(0, LG.MAX_ITEMS);
+    selectedId = null;
+    setDoc({ ...doc, items: [...doc.items.filter(i => i.type === 'block'), ...made] });
+  }
+
+  function autoSeat() {
+    if (!LG.seatableItems(doc.items).length) { alert('Add some tables first (or use Quick fill), then Auto-seat.'); return; }
+    const { byKey, tables } = LG.computeSeating(doc);
+    const seatedBy = new Map(tables.map(t => [t.id, t.keys.map(k => byKey.get(k).name)]));
+    setDoc({ ...doc, items: doc.items.map(i => seatedBy.has(i.id) ? { ...i, guests: seatedBy.get(i.id) } : i) });
+  }
+
+  // ------------------------------------------------------------------ new event layout
+  async function showNewBox(dateStr) {
+    $('newBox').hidden = false;
+    $('newDate').value = dateStr && /^\d{4}-\d{2}-\d{2}$/.test(dateStr) ? dateStr : ymd(new Date());
+    $('newName').value = '';
+    await suggestEvents();
+  }
+  async function suggestEvents() { // events already booked in this room on that date, as suggestions for the name
+    const date = $('newDate').value; const list = $('eventSuggest');
+    setMarkup(list, '');
+    if (!date || LOCAL || !db) return;
+    try {
+      const snap = await db.collection('roomSchedule').where('date', '==', date).get();
+      const names = snap.docs.map(d => d.data()).filter(d => (d.roomIds || []).includes(roomId)).map(d => d.title).filter(Boolean);
+      setMarkup(list, [...new Set(names)].map(n => `<option value="${esc(n)}"></option>`).join(''));
+    } catch (e) { /* suggestions are optional */ }
+  }
+  function createEventLayout() {
+    const name = $('newName').value.trim(), date = $('newDate').value;
+    if (!name) { alert('Give the layout an event name.'); return; }
+    if (!date) { alert('Pick the date of the event.'); return; }
+    if (!confirmLeave()) return;
+    const base = standard || { w: doc.w, h: doc.h, items: [] };
+    mode = 'layout'; history = []; selectedId = null;
+    doc = { name, date, w: base.w, h: base.h, items: LG.cloneItems(base.items), guests: '', together: '', apart: '' };
+    dirty = true; $('newBox').hidden = true; render();
+  }
+
+  // ------------------------------------------------------------------ files
+  function download(name, text, type) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type }));
+    a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+  const csvCell = s => { const v = String(s == null ? '' : s); const safe = /^[=+\-@]/.test(v) ? "'" + v : v; return /[",\n]/.test(safe) ? '"' + safe.replace(/"/g, '""') + '"' : safe; };
+  function exportSeatingCsv() {
+    const byKey = new Map(LG.parseGuests(doc.guests).map(g => [keyOf(g.name), g]));
+    const seated = new Set(); const rows = [['Name', 'Table', 'Needs']];
+    LG.seatableItems(doc.items).forEach(t => (t.guests || []).forEach(n => { seated.add(keyOf(n)); const g = byKey.get(keyOf(n)); rows.push([n, t.label, g ? g.tags.join('; ') : '']); }));
+    byKey.forEach((g, k) => { if (!seated.has(k)) rows.push([g.name, '(not seated)', g.tags.join('; ')]); });
+    download(fileSafe(doc.name || 'layout') + '-seating.csv', rows.map(r => r.map(csvCell).join(',')).join('\n'), 'text/csv');
+  }
+  function parseCsvLine(line) {
+    const out = []; let cur = '', q = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (q) { if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++; } else if (ch === '"') q = false; else cur += ch; }
+      else if (ch === '"') q = true; else if (ch === ',') { out.push(cur); cur = ''; } else cur += ch;
+    }
+    return [...out, cur];
+  }
+  function importGuestsCsv(text) {
+    const rows = text.split(/\r?\n/).filter(s => s.trim()).map(parseCsvLine);
+    const body = rows.length && /^(full )?name$/i.test((rows[0][0] || '').trim()) ? rows.slice(1) : rows;
+    const out = body.map(r => { const name = (r[0] || '').trim(); const tags = r.slice(1).map(s => s.trim()).filter(Boolean).join(', '); return name ? (tags ? `${name} | ${tags}` : name) : ''; }).filter(Boolean);
+    if (!out.length) { alert('No names found. Put one guest per row, name in the first column.'); return; }
+    setDoc({ ...doc, guests: [doc.guests, ...out].filter(Boolean).join('\n') });
+  }
+  function savePicture() {
+    const svg = $('plan').cloneNode(true);
+    const vb = $('plan').viewBox.baseVal; const scale = 24;
+    svg.setAttribute('width', vb.width * scale); svg.setAttribute('height', vb.height * scale);
+    const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml' }));
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+      const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); ctx.drawImage(img, 0, 0);
+      URL.revokeObjectURL(url);
+      c.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = fileSafe(doc.name || roomName()) + '.png'; a.click(); });
+    };
+    img.onerror = () => alert('Could not make the picture. Use Print and choose Save as PDF instead.');
+    img.src = url;
+  }
+
+  // ------------------------------------------------------------------ pointer & keyboard
+  function toSvg(ev) { const svg = $('plan'); const pt = svg.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY; return pt.matrixTransform(svg.getScreenCTM().inverse()); }
+  $('plan').addEventListener('pointerdown', ev => {
+    const g = ev.target.closest('.item');
+    if (!g) { selectedId = null; render(); return; }
+    const it = doc.items.find(i => i.id === g.dataset.id);
+    if (!it) return;
+    selectedId = it.id;
+    if (canEdit) {
+      const p = toSvg(ev);
+      drag = { id: it.id, dx: it.x - p.x, dy: it.y - p.y, moved: false, base: doc };
+      $('plan').setPointerCapture(ev.pointerId);
+    }
+    render();
+  });
+  $('plan').addEventListener('pointermove', ev => {
+    if (!drag) return;
+    const p = toSvg(ev);
+    const x = clamp(snapVal(p.x + drag.dx), 0, doc.w), y = clamp(snapVal(p.y + drag.dy), 0, doc.h);
+    const it = doc.items.find(i => i.id === drag.id);
+    if (!it || (it.x === x && it.y === y)) return;
+    drag.moved = true;
+    doc = { ...doc, items: doc.items.map(i => i.id === drag.id ? { ...i, x, y } : i) };
+    dirty = true; render();
+  });
+  const endDrag = () => { if (!drag) return; if (drag.moved) history = [...history.slice(-MAX_HISTORY + 1), drag.base]; drag = null; };
+  $('plan').addEventListener('pointerup', endDrag);
+  $('plan').addEventListener('pointercancel', endDrag);
+
+  document.addEventListener('keydown', ev => {
+    const tag = (ev.target.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || tag === 'select' || !canEdit) return;
+    if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 'z') { ev.preventDefault(); undo(); return; }
+    if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 's') { ev.preventDefault(); save(); return; }
+    const it = doc.items.find(i => i.id === selectedId);
+    if (!it) return;
+    const step = +$('snapSel').value || NUDGE_FINE;
+    const moves = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
+    if (moves[ev.key]) { ev.preventDefault(); updateItem(it.id, { x: clamp(it.x + moves[ev.key][0], 0, doc.w), y: clamp(it.y + moves[ev.key][1], 0, doc.h) }); }
+    else if (ev.key.toLowerCase() === 'r') updateItem(it.id, { rot: (it.rot + (ev.shiftKey ? -15 : 15) + 360) % 360 });
+    else if (ev.key === 'Delete' || ev.key === 'Backspace') { ev.preventDefault(); removeItem(it.id); }
+  });
+  function undo() { const prev = history[history.length - 1]; if (!prev) return; history = history.slice(0, -1); doc = prev; dirty = true; render(); }
+  window.addEventListener('beforeunload', ev => { if (dirty) { ev.preventDefault(); ev.returnValue = ''; } });
+
+  // ------------------------------------------------------------------ wiring
+  setMarkup($('palette'), LG.CATALOG.map(c => `<button data-k="${esc(c.key)}">${esc(c.label)}</button>`).join(''));
+  $('palette').addEventListener('click', e => { const b = e.target.closest('button'); if (b && canEdit) addFromCatalog(LG.CATALOG.find(c => c.key === b.dataset.k)); });
+  $('fillBanquet').onclick = () => quickFill('banquet');
+  $('fillTheater').onclick = () => quickFill('theater');
+  $('fillClass').onclick = () => quickFill('classroom');
+  $('undoBtn').onclick = undo;
+  $('saveBtn').onclick = save;
+  $('printBtn').onclick = () => window.print();
+  $('pngBtn').onclick = savePicture;
+  $('autoSeat').onclick = autoSeat;
+  $('clearSeat').onclick = () => setDoc({ ...doc, items: doc.items.map(i => ({ ...i, guests: [] })) });
+  [['guestList', 'guests'], ['togetherList', 'together'], ['apartList', 'apart']].forEach(([id, field]) =>
+    $(id).addEventListener('change', e => setDoc({ ...doc, [field]: e.target.value }, { record: false })));
+  $('csvImpBtn').onclick = () => $('csvFile').click();
+  $('csvFile').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (f) importGuestsCsv(await f.text()); };
+  $('csvExpBtn').onclick = exportSeatingCsv;
+  $('tabSetup').onclick = () => { stepTab = 'setup'; renderSteps(); };
+  $('tabReset').onclick = () => { stepTab = 'reset'; renderSteps(); };
+  $('ghostChk').onchange = render;
+  $('resetStdBtn').onclick = () => {
+    if (!standard) return;
+    if (!confirm('Put everything back to the standard setup? Your arrangement for this event will be replaced (you can Undo).')) return;
+    selectedId = null;
+    setDoc({ ...doc, items: LG.cloneItems(standard.items) });
+  };
+
+  $('roomSel').onchange = async e => { if (!confirmLeave()) { render(); return; } $('newBox').hidden = true; await loadRoom(e.target.value); };
+  $('viewSel').onchange = async e => {
+    if (!confirmLeave()) { render(); return; }
+    const v = e.target.value; if (v === '__new') return;
+    $('newBox').hidden = true; dirty = false;
+    if (v === 'setup') openStandard(); else await openLayout(v);
+    syncUrl();
+  };
+  $('newEventBtn').onclick = () => showNewBox();
+  $('newCancel').onclick = () => { $('newBox').hidden = true; };
+  $('newCreate').onclick = createEventLayout;
+  $('newDate').onchange = suggestEvents;
+  $('nameIn').onchange = e => setDoc({ ...doc, name: e.target.value.trim().slice(0, 100) }, { record: false });
+  $('dateIn').onchange = e => setDoc({ ...doc, date: e.target.value }, { record: false });
+  function setRoomSize() {
+    if (mode !== 'setup' || !canEdit) return;
+    setDoc({ ...doc, w: clamp(+$('roomW').value || doc.w, 5, 300), h: clamp(+$('roomH').value || doc.h, 5, 300) });
+  }
+  $('roomW').onchange = setRoomSize; $('roomH').onchange = setRoomSize;
+
+  // ------------------------------------------------------------------ furniture inventory screen
+  const roomLabel = id => (RL.BY_ID[id] || { name: id }).name;
+  const wholeNumber = v => clamp(parseInt(v, 10) || 0, 0, 5000);
+  function ledgerSetups() { return standard ? { ...allSetups, [roomId]: standard } : allSetups; }
+
+  function renderInventory() {
+    $('invSection').hidden = !invOpen;
+    document.querySelector('.rl .grid3').hidden = invOpen;
+    $('invBtn').textContent = invOpen ? '← Back to the layout' : 'Furniture & storage';
+    ['banners', 'saveBtn', 'undoBtn', 'newEventBtn', 'status', 'pngBtn', 'printBtn', 'roomSel', 'viewSel'].forEach(id => { const el = $(id); (el.closest('label') || el).hidden = invOpen; });
+    $('invStatus').textContent = invDirty ? 'Unsaved changes' : '';
+    $('invStatus').classList.toggle('dirty', invDirty);
+    document.querySelectorAll('.rl .editonly-admin').forEach(e => { e.style.display = isAdmin ? '' : 'none'; });
+    if (!invOpen) return;
+    const locs = [...new Set(Object.values(invDraft).flatMap(r => (r.stored || []).map(x => x.location)).filter(Boolean))];
+    setMarkup($('locList'), locs.map(l => `<option value="${esc(l)}"></option>`).join(''));
+    const rows = LG.ledger(invDraft, ledgerSetups());
+    setMarkup($('invBody'), rows.map(r => {
+      const rec = invDraft[r.cat] || { total: null, stored: [] };
+      const inRooms = r.inRooms.length ? r.inRooms.map(x => `${esc(roomLabel(x.roomId))} ${x.qty}`).join(', ') : 'none yet';
+      const storedHtml = isAdmin
+        ? (rec.stored || []).map((x, i) => `<div class="storerow"><input data-cat="${esc(r.cat)}" data-i="${i}" data-f="location" list="locList" value="${esc(x.location)}" placeholder="Where (e.g. Closet by the Cafe)" maxlength="60">` +
+            `<input type="number" min="0" max="5000" data-cat="${esc(r.cat)}" data-i="${i}" data-f="qty" value="${x.qty}"><button data-rm="${esc(r.cat)}" data-i="${i}" aria-label="Remove this storage spot">✕</button></div>`).join('') +
+          `<button data-add="${esc(r.cat)}">+ Add a storage spot</button>`
+        : ((rec.stored || []).length ? (rec.stored || []).map(x => `<div class="stat"><span>${esc(x.location)}</span><b>${x.qty}</b></div>`).join('') : '<p class="hint">No storage spots recorded.</p>');
+      let note;
+      if (!r.configured || r.total == null) note = '<div class="invnote muted">Not counted yet.</div>';
+      else if (r.unaccounted === 0) note = '<div class="invnote good">✓ Every one is accounted for (in rooms + in storage = owned).</div>';
+      else if (r.unaccounted > 0) note = `<div class="invnote bad">${r.unaccounted} not accounted for. Add them to a storage spot or to a room's standard setup.</div>`;
+      else note = `<div class="invnote bad">Rooms + storage add up to ${-r.unaccounted} more than we own. Check the total or the counts.</div>`;
+      return `<div class="invcard"><h3>${esc(r.name)}</h3><div class="invgrid">
+        <div><label class="f">We own${isAdmin ? `<input type="number" min="0" max="5000" data-cat="${esc(r.cat)}" data-f="total" value="${rec.total == null ? '' : rec.total}" style="width:110px">` : ` <b style="font-size:18px;color:var(--ink)">${rec.total == null ? '—' : rec.total}</b>`}</label>
+          <div class="invnote muted">In rooms (standard setups): ${inRooms}</div>${note}</div>
+        <div><div class="sublabel" style="margin-top:0">Stored when not in use</div>${storedHtml}</div></div></div>`;
+    }).join(''));
+  }
+
+  function setDraft(cat, rec) { invDraft = { ...invDraft, [cat]: rec }; invDirty = true; renderInventory(); }
+  const draftRec = cat => invDraft[cat] || { cat, total: null, stored: [] };
+
+  $('invBody').addEventListener('change', e => {
+    const t = e.target; const cat = t.dataset.cat; if (!cat || !isAdmin) return;
+    const rec = draftRec(cat);
+    if (t.dataset.f === 'total') { setDraft(cat, { ...rec, total: t.value === '' ? null : wholeNumber(t.value) }); return; }
+    const i = +t.dataset.i;
+    setDraft(cat, { ...rec, stored: (rec.stored || []).map((x, k) => k !== i ? x : (t.dataset.f === 'qty' ? { ...x, qty: wholeNumber(t.value) } : { ...x, location: t.value.trim().slice(0, 60) })) });
+  });
+  $('invBody').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b || !isAdmin) return;
+    if (b.dataset.add) { const rec = draftRec(b.dataset.add); if ((rec.stored || []).length >= 20) return; setDraft(b.dataset.add, { ...rec, stored: [...(rec.stored || []), { location: '', qty: 0 }] }); }
+    if (b.dataset.rm) { const rec = draftRec(b.dataset.rm); setDraft(b.dataset.rm, { ...rec, stored: (rec.stored || []).filter((_, k) => k !== +b.dataset.i) }); }
+  });
+  $('invBtn').onclick = () => {
+    if (invOpen && invDirty && !confirm('You have furniture changes that are not saved. Leave without saving?')) return;
+    invOpen = !invOpen;
+    if (invOpen) { invDraft = plain(inventory); invDirty = false; }
+    renderInventory();
+  };
+  $('invSave').onclick = async () => {
+    if (!isAdmin) return;
+    const btn = $('invSave'); btn.disabled = true;
+    try {
+      const s = store(); const saved = {};
+      for (const { cat } of LG.INVENTORY_CATS) {
+        const rec = invDraft[cat]; if (!rec || rec.total == null) continue;
+        const stored = (rec.stored || []).filter(x => x.location && x.qty > 0).map(x => ({ location: x.location, qty: x.qty }));
+        const data = s.stamp({ cat, total: rec.total, stored });
+        await s.saveInventory(cat, data); saved[cat] = data;
+      }
+      inventory = { ...inventory, ...saved }; invDraft = plain(inventory); invDirty = false;
+      audit('furniture.save', 'furnitureInventory', 'all', 'Updated the furniture inventory and storage locations');
+      renderInventory(); render();
+    } catch (e) { alert('Could not save: ' + (e && e.message ? e.message : e)); }
+    finally { btn.disabled = false; }
+  };
+
+  // ------------------------------------------------------------------ start
+  function isAdminFlag(v) { isAdmin = v; }
+  async function start(staff) {
+    canEdit = staff;
+    try { [inventory, allSetups] = await Promise.all([store().getInventory(), store().getAllSetups()]); } catch (e) { inventory = {}; allSetups = {}; console.warn('Furniture inventory unavailable:', e.message); }
+    $('appShell').style.display = 'block';
+    $('loginScreen').style.display = 'none';
+    await loadRoom(roomId, params.get('layout'), params.get('new') === '1' && staff ? { startNew: true, date: params.get('date') } : {});
+  }
+
+  if (LOCAL) {
+    $('rccBoot') && ($('rccBoot').hidden = true);
+    isAdmin = !['viewer', 'facilities'].includes(params.get('role'));
+    start(params.get('role') !== 'viewer');
+  } else {
+    firebase.initializeApp(RCC.firebaseConfig);
+    auth = firebase.auth(); db = firebase.firestore();
+    RCC.tuneFirestore(db);
+    $('googleSignInBtn').addEventListener('click', () => auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(e => alert('Sign-in failed: ' + e.message)));
+    let started = false;
+    auth.onAuthStateChanged(async user => {
+      currentUser = user || null;
+      $('loginScreen').style.display = user ? 'none' : 'flex';
+      $('appShell').style.display = user ? 'block' : 'none';
+      if (!user || started) return;
+      started = true;
+      let isAdmin = false, roles = {};
+      try { const d = await db.collection('users').doc(user.uid).get(); isAdmin = d.exists && d.data().isAdmin === true; roles = d.exists ? (d.data().roles || {}) : {}; } catch (e) { isAdmin = false; }
+      RccShell.render($('rccNav'), { active: 'rooms', user, onSignOut: () => auth.signOut(), roles: Object.assign({}, roles, { isAdmin }) });
+      isAdminFlag(isAdmin);
+      await start(isAdmin || roles.facilities === true);
+    });
+  }
+})();
+</script>
+</body>
+</html>

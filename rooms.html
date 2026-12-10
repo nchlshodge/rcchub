@@ -91,6 +91,9 @@
   .form-grid input:focus, .form-grid select:focus { outline: none; border-color: var(--blue); background: #fff; box-shadow: 0 0 0 4px rgba(37,87,184,.12); }
   .checks { display: flex; flex-wrap: wrap; gap: 8px; }
   .checks label { display: inline-flex; align-items: center; gap: 6px; font-weight: 500; font-size: 13.5px; color: var(--ink-2); background: var(--bg); border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; cursor: pointer; text-transform: none; letter-spacing: 0; }
+  .setup-thumb { display: block; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--bg); }
+  .setup-thumb svg { display: block; width: 100%; height: auto; max-height: 220px; }
+  .sched li a { font-size: 12.5px; display: inline-block; margin-top: 4px; }
   .lbl-sm { font-size: 12px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--ink-3); margin-bottom: 8px; }
 
   @media (max-width: 900px) {
@@ -189,6 +192,7 @@
 <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-firestore-compat.js"></script>
 <script src="room-logic.js"></script>
+<script src="room-layout-logic.js"></script>
 <script src="rcc-audit.js"></script>
 <script src="rcc-shell.js"></script>
 <script src="rcc-common.js"></script>
@@ -230,7 +234,8 @@
   ];
 
   /* ---------- state ---------- */
-  let currentUser = null, isAdmin = false;
+  let currentUser = null, isAdmin = false, canPlan = false;   // canPlan: admins and the facilities team can lay out rooms
+  let setupDocs = {}, layoutDocs = [], unsubLayouts = null;   // standard room setups, and event layouts for the selected day
   let selectedDate = ymd(new Date()), selectedMin = nowMin(), selectedRoom = null;
   let scheduleDocs = [], bookingDocs = [], unsubSchedule = null, started = false, confirmStarted = false;
   const roomById = RL.BY_ID;
@@ -253,11 +258,14 @@
     if (!started) {
       started = true;
       buildMap(); wireControls(); subscribe(); renderAll();
+      db.collection('roomSetups').onSnapshot(s => { setupDocs = Object.fromEntries(s.docs.map(d => [d.id, d.data()])); renderAll(); },
+        err => console.warn('Room setups unavailable:', err.message));
       db.collection('roomBookings').onSnapshot(s => { bookingDocs = s.docs.map(d => ({ id: d.id, ...d.data() })); renderAll(); renderBookingList(); },
         err => { document.getElementById('detail').innerHTML = '<div class="note-empty">Could not load bookings: ' + esc(err.message) + '</div>'; });
     }
     let roles = {};
     try { const d = await db.collection('users').doc(user.uid).get(); isAdmin = d.exists && d.data().isAdmin === true; roles = d.exists ? (d.data().roles || {}) : {}; } catch (e) { isAdmin = false; }
+    canPlan = isAdmin || roles.facilities === true;
     RccShell.render(document.getElementById('rccNav'), { active: 'rooms', user, onSignOut: () => auth.signOut(), roles: Object.assign({}, roles, { isAdmin }) });
     document.getElementById('adminBox').style.display = isAdmin ? 'block' : 'none';
     if (isAdmin && !confirmStarted) { confirmStarted = true; subscribeConfirm(); }
@@ -269,6 +277,38 @@
     unsubSchedule = db.collection('roomSchedule').where('date', '==', selectedDate).onSnapshot(s => {
       scheduleDocs = s.docs.map(d => ({ id: d.id, ...d.data() })); renderAll();
     }, err => { document.getElementById('detail').innerHTML = '<div class="note-empty">Could not load the schedule: ' + esc(err.message) + '</div>'; });
+    if (unsubLayouts) unsubLayouts();
+    unsubLayouts = db.collection('roomLayouts').where('date', '==', selectedDate).onSnapshot(s => {
+      layoutDocs = s.docs.map(d => ({ id: d.id, ...d.data() })); renderAll();
+    }, err => { layoutDocs = []; console.warn('Event layouts unavailable:', err.message); });
+  }
+
+  /* ---------- how the room is set up (standard setup + event layouts for the day) ---------- */
+  function setupBlock(roomId) {
+    const LGL = window.RoomLayoutLogic;
+    const q = encodeURIComponent(roomId);
+    const setup = setupDocs[roomId];
+    const std = setup ? { w: setup.w, h: setup.h, items: LGL.cleanItems(setup.items) } : null;
+    let h = '<div class="lbl-sm" style="margin-top:18px;">How this room is set up</div>';
+    if (std) {
+      const t = LGL.totalsOf(std.items);
+      h += `<a class="setup-thumb" href="room-layouts.html?room=${q}" aria-label="Open the standard setup">${LGL.thumbSvg(std)}</a>` +
+        `<div class="hintline" style="margin-top:6px;">Normally set up with <b>${t.tables}</b> table${t.tables === 1 ? '' : 's'}${t.rows ? ` and <b>${t.rows}</b> chair row${t.rows === 1 ? '' : 's'}` : ''} (<b>${t.seats}</b> chairs).</div>` +
+        `<a class="btn small" style="margin-top:8px;display:inline-block;" href="room-layouts.html?room=${q}">${canPlan ? 'View or edit the standard setup' : 'See the full layout'}</a>`;
+    } else {
+      h += '<p class="note-empty">The standard setup for this room has not been laid out yet.</p>' +
+        (canPlan ? `<a class="btn small" href="room-layouts.html?room=${q}">Lay out this room</a>` : '');
+    }
+    const todays = layoutDocs.filter(l => l.roomId === roomId);
+    if (todays.length) {
+      h += '<div class="lbl-sm" style="margin-top:16px;">Planned for this day</div><ul class="sched">' + todays.map(l => {
+        const steps = std ? LGL.diffItems(std.items, LGL.cleanItems(l.items)) : [];
+        return `<li><b>${esc(l.name)}</b><small>${std ? esc(LGL.summarizeSteps(steps)) : 'Layout saved'}</small>` +
+          `<a href="room-layouts.html?room=${q}&layout=${encodeURIComponent(l.id)}">Open the layout and setup steps</a></li>`;
+      }).join('') + '</ul>';
+    }
+    if (canPlan) h += `<div style="margin-top:10px;"><a class="btn small" href="room-layouts.html?room=${q}&new=1&date=${encodeURIComponent(selectedDate)}">+ Plan a layout for this day</a></div>`;
+    return h;
   }
 
   /* ---------- the map ---------- */
@@ -349,6 +389,7 @@
       <span class="pill ${st.key}">${st.label}</span>
       <span style="font-size:13px;color:var(--ink-2);margin-left:8px;">${st.now ? 'until ' + esc(RL.fmtMinutes(st.now.endMin)) : (st.next ? 'next at ' + esc(RL.fmtMinutes(st.next.startMin)) : 'nothing booked')}</span>
       ${items ? '<ul class="sched">' + items + '</ul>' : '<p class="note-empty">Nothing is booked in this room on this day.</p>'}
+      ${setupBlock(selectedRoom)}
       <button type="button" class="btn small" id="clearRoom" style="margin-top:14px;">← Back to the whole building</button>`;
     document.getElementById('clearRoom').onclick = () => { selectedRoom = null; renderAll(); };
   }
