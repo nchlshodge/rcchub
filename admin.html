@@ -869,7 +869,7 @@
     });
     watchQueue('bedside', db.collection('prayerRequests').where('status', '==', 'pending'), snap => (
       { count: snap.size, times: snap.docs.map(d => d.data().createdAt) }));
-    watchQueue('vans', db.collection('users'), snap => {
+    watchQueue('vans', db.collection('users').where('vanRentalProfile.status', '==', 'pending'), snap => {
       const rows = snap.docs.map(d => d.data().vanRentalProfile).filter(p => p && p.status === 'pending');
       return { count: rows.length, times: rows.map(p => p.createdAt) };
     });
